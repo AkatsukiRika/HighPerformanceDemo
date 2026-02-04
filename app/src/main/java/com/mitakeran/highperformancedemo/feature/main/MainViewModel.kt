@@ -1,10 +1,13 @@
 package com.mitakeran.highperformancedemo.feature.main
 
 import androidx.lifecycle.ViewModel
+import com.mitakeran.highperformancedemo.utils.CpuUtil
+import com.mitakeran.highperformancedemo.utils.LogUtil
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlin.math.roundToInt
 
 /**
  * MVI - Model: 单一不可变状态
@@ -12,8 +15,8 @@ import kotlinx.coroutines.flow.update
 data class MainState(
     val fps: Int? = null,
     val frameTimeMs: Double? = null,
-    val cpuFrequencyMhz: Int? = null,
-    val gpuFrequencyMhz: Int? = null,
+    val averageCpuFrequencyMhz: Int? = null,
+    val maxCpuFrequencyMhz: Int? = null,
 )
 
 /**
@@ -24,6 +27,9 @@ sealed interface MainIntent {
 }
 
 class MainViewModel : ViewModel() {
+    companion object {
+        private const val TAG = "MainViewModel"
+    }
 
     private val _state = MutableStateFlow(MainState())
     val state: StateFlow<MainState> = _state.asStateFlow()
@@ -35,7 +41,14 @@ class MainViewModel : ViewModel() {
     }
 
     private fun refreshMetrics() {
-        // 预留：从 Choreographer / sysfs 等更新 FPS、每帧耗时、CPU/GPU 频率
-        _state.update { it }
+        val cpuFrequencies = CpuUtil.getCpuFrequencies()
+        LogUtil.d(TAG, "cpuFrequencies: $cpuFrequencies")
+
+        _state.update { currentState ->
+            currentState.copy(
+                averageCpuFrequencyMhz = cpuFrequencies.average().roundToInt(),
+                maxCpuFrequencyMhz = cpuFrequencies.maxOrNull()
+            )
+        }
     }
 }

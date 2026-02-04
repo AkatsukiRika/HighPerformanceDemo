@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -28,10 +29,18 @@ import com.mitakeran.highperformancedemo.ui.theme.ColorDashboard2
 import com.mitakeran.highperformancedemo.ui.theme.ColorDashboard3
 import com.mitakeran.highperformancedemo.ui.theme.ColorDashboard4
 import com.mitakeran.highperformancedemo.ui.theme.HighPerformanceDemoTheme
+import kotlinx.coroutines.delay
 
 @Composable
 fun MainScreen(viewModel: MainViewModel) {
     val state by viewModel.state.collectAsState()
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000)
+            viewModel.sendIntent(MainIntent.Refresh)
+        }
+    }
 
     HighPerformanceDemoTheme {
         Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
@@ -86,16 +95,16 @@ private fun TopDashboard(
             modifier = Modifier
                 .weight(1f)
                 .background(ColorDashboard3),
-            titleRes = R.string.dashboard_cpu_frequency,
-            value = state.cpuFrequencyMhz?.toString() ?: "—"
+            titleRes = R.string.dashboard_average_cpu_frequency,
+            value = state.averageCpuFrequencyMhz?.toString() ?: "—"
         )
 
         DashboardItem(
             modifier = Modifier
                 .weight(1f)
                 .background(ColorDashboard4),
-            titleRes = R.string.dashboard_gpu_frequency,
-            value = state.gpuFrequencyMhz?.toString() ?: "—"
+            titleRes = R.string.dashboard_max_cpu_frequency,
+            value = state.maxCpuFrequencyMhz?.toString() ?: "—"
         )
     }
 }
