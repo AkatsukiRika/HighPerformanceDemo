@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">HighPerformanceDemo</string>
-    <string name="dashboard_fps">FPS</string>
-    <string name="dashboard_time_per_frame">每帧耗时 (ms)</string>
+    <string name="dashboard_ui_fps">UI FPS</string>
+    <string name="dashboard_gl_fps">GL FPS</string>
     <string name="dashboard_average_cpu_frequency">平均 CPU MHz</string>
     <string name="dashboard_max_cpu_frequency">最大 CPU MHz</string>
     <string name="bottom_bar_cpu_load_intensity">CPU 负载强度</string>

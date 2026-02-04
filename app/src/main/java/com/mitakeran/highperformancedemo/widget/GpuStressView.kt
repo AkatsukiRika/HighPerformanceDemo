@@ -29,6 +29,9 @@ class GpuStressView @JvmOverloads constructor(
 
     // ADPF 回调 (单位纳秒)
     var onFrameComplete: ((Long) -> Unit)? = null
+    
+    // GPU FPS 更新回调：当 FPS 更新时调用
+    var onGpuFpsUpdate: ((Int) -> Unit)? = null
 
     init {
         // 使用 OpenGL ES 2.0
@@ -57,7 +60,9 @@ class GpuStressView @JvmOverloads constructor(
         private var mProgram: Int = 0
 
         // FPS 计算
-        private var lastFrameTimeNs = 0L
+        private var frameCount = 0L
+        private var lastFpsTime = 0L
+        @Volatile private var gpuFps: Double = 0.0
 
         // --- GLSL 着色器代码 ---
 
@@ -166,6 +171,18 @@ class GpuStressView @JvmOverloads constructor(
             // 5. 统计耗时
             val endTimeNs = System.nanoTime()
             val durationNs = endTimeNs - startTimeNs
+
+            // 6. 计算 FPS
+            frameCount++
+            val now = System.currentTimeMillis()
+            if (now - lastFpsTime >= 500) {
+                gpuFps = frameCount * 1000.0 / (now - lastFpsTime)
+                frameCount = 0
+                lastFpsTime = now
+                
+                // 通知外部 GPU FPS 更新
+                onGpuFpsUpdate?.invoke(gpuFps.toInt())
+            }
 
             // 回调给主线程或 ADPF
             onFrameComplete?.invoke(durationNs)

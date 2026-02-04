@@ -16,7 +16,8 @@ import kotlin.math.roundToInt
  * MVI - Model: 单一不可变状态
  */
 data class MainState(
-    val fps: Int? = null,
+    val uiFps: Int? = null,
+    val glFps: Int? = null,
     val frameTimeMs: Double? = null,
     val averageCpuFrequencyMhz: Int? = null,
     val maxCpuFrequencyMhz: Int? = null,
@@ -30,6 +31,7 @@ data class MainState(
 sealed interface MainIntent {
     data object RefreshMetrics : MainIntent
     data class UpdateFrameInfo(val fps: Int, val frameTimeMs: Double) : MainIntent
+    data class UpdateGLFrameInfo(val glFps: Int) : MainIntent
     data class UpdateCpuLoad(val intensity: Float) : MainIntent
     data class UpdateGpuLoad(val level: Float) : MainIntent
 }
@@ -59,6 +61,7 @@ class MainViewModel : ViewModel() {
         when (intent) {
             is MainIntent.RefreshMetrics -> refreshMetrics()
             is MainIntent.UpdateFrameInfo -> updateFrameInfo(intent.fps, intent.frameTimeMs)
+            is MainIntent.UpdateGLFrameInfo -> updateGLFrameInfo(intent.glFps)
             is MainIntent.UpdateCpuLoad -> updateCpuLoad(intent.intensity)
             is MainIntent.UpdateGpuLoad -> updateGpuLoad(intent.level)
         }
@@ -66,7 +69,13 @@ class MainViewModel : ViewModel() {
 
     private fun updateFrameInfo(fps: Int, frameTimeMs: Double) {
         _state.update { currentState ->
-            currentState.copy(fps = fps, frameTimeMs = frameTimeMs)
+            currentState.copy(uiFps = fps, frameTimeMs = frameTimeMs)
+        }
+    }
+
+    private fun updateGLFrameInfo(glFps: Int) {
+        _state.update { currentState ->
+            currentState.copy(glFps = glFps)
         }
     }
 

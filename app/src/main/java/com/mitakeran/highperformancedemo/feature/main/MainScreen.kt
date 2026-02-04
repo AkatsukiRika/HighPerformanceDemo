@@ -110,7 +110,7 @@ private fun MainScreenInner(
             .fillMaxWidth()
             .weight(1f)
         ) {
-            GpuStressView(modifier = Modifier.fillMaxSize()) {
+            GpuStressView(modifier = Modifier.fillMaxSize(), viewModel) {
                 gpuStressViewRef.value = it
             }
             StressView(modifier = Modifier.fillMaxSize(), viewModel) {
@@ -156,15 +156,25 @@ private fun StressView(
 @Composable
 private fun GpuStressView(
     modifier: Modifier = Modifier,
+    viewModel: MainViewModel,
     getGpuStressViewRef: (GpuStressView) -> Unit
 ) {
     AndroidView(
         factory = { context ->
             GpuStressView(context).apply {
                 getGpuStressViewRef(this)
+                onGpuFpsUpdate = { glFps ->
+                    viewModel.sendIntent(MainIntent.UpdateGLFrameInfo(glFps))
+                }
             }
         },
-        modifier = modifier
+        modifier = modifier,
+        update = { view ->
+            // 确保回调始终是最新的
+            view.onGpuFpsUpdate = { glFps ->
+                viewModel.sendIntent(MainIntent.UpdateGLFrameInfo(glFps))
+            }
+        }
     )
 }
 
@@ -182,16 +192,16 @@ private fun TopDashboard(
             modifier = Modifier
                 .weight(1f)
                 .background(ColorDashboard1),
-            titleRes = R.string.dashboard_fps,
-            value = state.fps?.toString() ?: "—"
+            titleRes = R.string.dashboard_ui_fps,
+            value = state.uiFps?.toString() ?: "—"
         )
 
         DashboardItem(
             modifier = Modifier
                 .weight(1f)
                 .background(ColorDashboard2),
-            titleRes = R.string.dashboard_time_per_frame,
-            value = state.frameTimeMs?.let { "%.2f".format(it) } ?: "—"
+            titleRes = R.string.dashboard_gl_fps,
+            value = state.glFps?.toString() ?: "—"
         )
 
         DashboardItem(
