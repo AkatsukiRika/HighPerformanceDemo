@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,6 +42,7 @@ import com.mitakeran.highperformancedemo.ui.theme.ColorDashboard2
 import com.mitakeran.highperformancedemo.ui.theme.ColorDashboard3
 import com.mitakeran.highperformancedemo.ui.theme.ColorDashboard4
 import com.mitakeran.highperformancedemo.ui.theme.HighPerformanceDemoTheme
+import com.mitakeran.highperformancedemo.widget.GpuStressView
 import com.mitakeran.highperformancedemo.widget.StressView
 import kotlinx.coroutines.delay
 
@@ -72,49 +74,49 @@ private fun MainScreenInner(
     state: MainState,
     viewModel: MainViewModel
 ) {
+    val stressViewRef = remember { mutableStateOf<StressView?>(null) }
+    val gpuStressViewRef = remember { mutableStateOf<GpuStressView?>(null) }
+
+    // 收集 ViewModel 发送的一次性事件
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is MainEvent.UpdateArtificialLoadMs -> {
+                    stressViewRef.value?.artificialLoadMs = event.loadMs
+                }
+
+                is MainEvent.UpdateGpuLoadLevel -> {
+                    gpuStressViewRef.value?.gpuLoadLevel = event.level
+                }
+            }
+        }
+    }
+
+    // 清理引用
+    DisposableEffect(Unit) {
+        onDispose {
+            stressViewRef.value = null
+            gpuStressViewRef.value = null
+        }
+    }
+
     Column(modifier = modifier.fillMaxSize()) {
         TopDashboard(
             modifier = Modifier.padding(horizontal = 24.dp),
             state = state
         )
 
-        val stressViewRef = remember { mutableStateOf<StressView?>(null) }
-        
-        // 收集 ViewModel 发送的一次性事件
-        LaunchedEffect(viewModel) {
-            viewModel.events.collect { event ->
-                when (event) {
-                    is MainEvent.UpdateArtificialLoadMs -> {
-                        stressViewRef.value?.artificialLoadMs = event.loadMs
-                    }
-                }
+        Box(modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f)
+        ) {
+            GpuStressView(modifier = Modifier.fillMaxSize()) {
+                gpuStressViewRef.value = it
+            }
+            StressView(modifier = Modifier.fillMaxSize(), viewModel) {
+                stressViewRef.value = it
             }
         }
-        
-        // 清理引用
-        DisposableEffect(Unit) {
-            onDispose {
-                stressViewRef.value = null
-            }
-        }
-        
-        AndroidView(
-            factory = { context ->
-                StressView(context).apply {
-                    stressViewRef.value = this
-                    onFrameInfoUpdate = { fps, frameTimeMs ->
-                        viewModel.sendIntent(MainIntent.UpdateFrameInfo(fps, frameTimeMs))
-                    }
-                }
-            },
-            modifier = Modifier.weight(1f),
-            update = { view ->
-                // 确保回调始终是最新的
-                view.onFrameInfoUpdate = { fps, frameTimeMs ->
-                    viewModel.sendIntent(MainIntent.UpdateFrameInfo(fps, frameTimeMs))
-                }
-            }
-        )
 
         BottomBar(
             modifier = Modifier
@@ -124,6 +126,46 @@ private fun MainScreenInner(
             viewModel = viewModel
         )
     }
+}
+
+@Composable
+private fun StressView(
+    modifier: Modifier = Modifier,
+    viewModel: MainViewModel,
+    getStressViewRef: (StressView) -> Unit
+) {
+    AndroidView(
+        factory = { context ->
+            StressView(context).apply {
+                getStressViewRef(this)
+                onFrameInfoUpdate = { fps, frameTimeMs ->
+                    viewModel.sendIntent(MainIntent.UpdateFrameInfo(fps, frameTimeMs))
+                }
+            }
+        },
+        modifier = modifier,
+        update = { view ->
+            // 确保回调始终是最新的
+            view.onFrameInfoUpdate = { fps, frameTimeMs ->
+                viewModel.sendIntent(MainIntent.UpdateFrameInfo(fps, frameTimeMs))
+            }
+        }
+    )
+}
+
+@Composable
+private fun GpuStressView(
+    modifier: Modifier = Modifier,
+    getGpuStressViewRef: (GpuStressView) -> Unit
+) {
+    AndroidView(
+        factory = { context ->
+            GpuStressView(context).apply {
+                getGpuStressViewRef(this)
+            }
+        },
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -202,36 +244,61 @@ private fun BottomBar(
     state: MainState,
     viewModel: MainViewModel
 ) {
-    Column(modifier = modifier
-        .fillMaxWidth()
-        .background(ColorBottomBarBg)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(ColorBottomBarBg),
+        verticalArrangement = Arrangement.Center
     ) {
-        Row(
-            modifier = Modifier
-                .padding(horizontal = 8.dp)
-                .fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = stringResource(R.string.bottom_bar_cpu_load_intensity),
-                fontSize = 12.sp
-            )
+        LabeledSlider(
+            labelRes = R.string.bottom_bar_cpu_load_intensity,
+            value = state.cpuLoadIntensity,
+            onValueChange = {
+                viewModel.sendIntent(MainIntent.UpdateCpuLoad(it))
+            }
+        )
 
-            Spacer(modifier = Modifier.width(8.dp))
+        LabeledSlider(
+            labelRes = R.string.bottom_bar_gpu_load_level,
+            value = state.gpuLoadLevel,
+            onValueChange = {
+                viewModel.sendIntent(MainIntent.UpdateGpuLoad(it))
+            }
+        )
+    }
+}
 
-            Slider(
-                value = state.cpuLoadIntensity,
-                onValueChange = {
-                    viewModel.sendIntent(MainIntent.UpdateCpuLoad(it))
-                },
-                modifier = Modifier.weight(1f),
-                thumb = {
-                    SliderDefaults.Thumb(
-                        interactionSource = remember { MutableInteractionSource() },
-                        thumbSize = DpSize(4.dp, 24.dp)
-                    )
-                }
-            )
-        }
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LabeledSlider(
+    modifier: Modifier = Modifier,
+    @StringRes labelRes: Int,
+    value: Float,
+    onValueChange: (Float) -> Unit
+) {
+    Row(
+        modifier = modifier
+            .padding(horizontal = 8.dp)
+            .fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = stringResource(labelRes),
+            fontSize = 12.sp
+        )
+
+        Spacer(modifier = Modifier.width(8.dp))
+
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.weight(1f),
+            thumb = {
+                SliderDefaults.Thumb(
+                    interactionSource = remember { MutableInteractionSource() },
+                    thumbSize = DpSize(4.dp, 24.dp)
+                )
+            }
+        )
     }
 }

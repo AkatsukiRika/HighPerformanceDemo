@@ -20,7 +20,8 @@ data class MainState(
     val frameTimeMs: Double? = null,
     val averageCpuFrequencyMhz: Int? = null,
     val maxCpuFrequencyMhz: Int? = null,
-    val cpuLoadIntensity: Float = 0f
+    val cpuLoadIntensity: Float = 0f,
+    val gpuLoadLevel: Float = 0f
 )
 
 /**
@@ -30,6 +31,7 @@ sealed interface MainIntent {
     data object RefreshMetrics : MainIntent
     data class UpdateFrameInfo(val fps: Int, val frameTimeMs: Double) : MainIntent
     data class UpdateCpuLoad(val intensity: Float) : MainIntent
+    data class UpdateGpuLoad(val level: Float) : MainIntent
 }
 
 /**
@@ -37,6 +39,7 @@ sealed interface MainIntent {
  */
 sealed interface MainEvent {
     data class UpdateArtificialLoadMs(val loadMs: Long) : MainEvent
+    data class UpdateGpuLoadLevel(val level: Float) : MainEvent
 }
 
 class MainViewModel : ViewModel() {
@@ -57,6 +60,7 @@ class MainViewModel : ViewModel() {
             is MainIntent.RefreshMetrics -> refreshMetrics()
             is MainIntent.UpdateFrameInfo -> updateFrameInfo(intent.fps, intent.frameTimeMs)
             is MainIntent.UpdateCpuLoad -> updateCpuLoad(intent.intensity)
+            is MainIntent.UpdateGpuLoad -> updateGpuLoad(intent.level)
         }
     }
 
@@ -70,9 +74,18 @@ class MainViewModel : ViewModel() {
         _state.update { currentState ->
             currentState.copy(cpuLoadIntensity = intensity)
         }
-        // 计算 artificialLoadMs：intensity 为 1.0 时，对应 60fps 下的一帧时长
-        val artificialLoadMs = (intensity * FRAME_TIME_60FPS_MS).toLong()
+        // 计算 artificialLoadMs：intensity 为 1.0 时，对应 60fps 下的 2 帧时长
+        val artificialLoadMs = (intensity * FRAME_TIME_60FPS_MS * 2).toLong()
         _events.tryEmit(MainEvent.UpdateArtificialLoadMs(artificialLoadMs))
+    }
+
+    private fun updateGpuLoad(level: Float) {
+        _state.update { currentState ->
+            currentState.copy(gpuLoadLevel = level)
+        }
+        // 计算 gpuLoadLevel：level 为 1.0 时，对应 gpuLoadLevel 为 2000
+        val gpuLoadLevel = (level * 2000).roundToInt()
+        _events.tryEmit(MainEvent.UpdateGpuLoadLevel(gpuLoadLevel.toFloat()))
     }
 
     private fun refreshMetrics() {

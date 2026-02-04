@@ -5,4 +5,5 @@
     <string name="dashboard_average_cpu_frequency">平均 CPU MHz</string>
     <string name="dashboard_max_cpu_frequency">最大 CPU MHz</string>
     <string name="bottom_bar_cpu_load_intensity">CPU 负载强度</string>
+    <string name="bottom_bar_gpu_load_level">GPU 负载等级</string>
 </resources>
