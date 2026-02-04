@@ -19,6 +19,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -29,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -88,6 +90,11 @@ private fun MainScreenInner(
                 is MainEvent.UpdateGpuLoadLevel -> {
                     gpuStressViewRef.value?.gpuLoadLevel = event.level
                 }
+
+                is MainEvent.UpdateAdpfOn -> {
+                    stressViewRef.value?.setAdpfEnabled(event.isOn)
+                    gpuStressViewRef.value?.setAdpfEnabled(event.isOn)
+                }
             }
         }
     }
@@ -100,26 +107,25 @@ private fun MainScreenInner(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize()) {
+        GpuStressView(modifier = Modifier.fillMaxSize(), viewModel) {
+            gpuStressViewRef.value = it
+        }
+
+        StressView(modifier = Modifier.fillMaxSize(), viewModel) {
+            stressViewRef.value = it
+        }
+
         TopDashboard(
-            modifier = Modifier.padding(horizontal = 24.dp),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(horizontal = 24.dp),
             state = state
         )
 
-        Box(modifier = Modifier
-            .fillMaxWidth()
-            .weight(1f)
-        ) {
-            GpuStressView(modifier = Modifier.fillMaxSize(), viewModel) {
-                gpuStressViewRef.value = it
-            }
-            StressView(modifier = Modifier.fillMaxSize(), viewModel) {
-                stressViewRef.value = it
-            }
-        }
-
         BottomBar(
             modifier = Modifier
+                .align(Alignment.BottomCenter)
                 .padding(horizontal = 24.dp)
                 .height(128.dp),
             state = state,
@@ -275,6 +281,21 @@ private fun BottomBar(
                 viewModel.sendIntent(MainIntent.UpdateGpuLoad(it))
             }
         )
+
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(text = stringResource(R.string.bottom_bar_adpf), fontSize = 12.sp)
+
+            Switch(
+                checked = state.isAdpfOn,
+                onCheckedChange = {
+                    viewModel.sendIntent(MainIntent.UpdateAdpfOn(it))
+                },
+                modifier = Modifier.scale(0.7f)
+            )
+        }
     }
 }
 
@@ -302,7 +323,9 @@ private fun LabeledSlider(
         Slider(
             value = value,
             onValueChange = onValueChange,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .height(32.dp)
+                .weight(1f),
             thumb = {
                 SliderDefaults.Thumb(
                     interactionSource = remember { MutableInteractionSource() },

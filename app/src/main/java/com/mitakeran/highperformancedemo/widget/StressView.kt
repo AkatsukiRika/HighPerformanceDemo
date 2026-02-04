@@ -1,12 +1,17 @@
 package com.mitakeran.highperformancedemo.widget
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.os.Build
+import android.os.PerformanceHintManager
 import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.View
+import com.mitakeran.highperformancedemo.R
+import com.mitakeran.highperformancedemo.utils.LogUtil
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -16,6 +21,9 @@ class StressView @JvmOverloads constructor(
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr) {
+    companion object {
+        private const val TAG = "StressView"
+    }
 
     // --- 配置参数 ---
     // 目标模拟负载 (毫秒)，由外部滑块控制
@@ -46,9 +54,10 @@ class StressView @JvmOverloads constructor(
     private var currentFps = 0.0
     private var lastFrameDurationMs = 0L
 
-    // ADPF 回调接口 (可选)
-    var onFrameComplete: ((Long) -> Unit)? = null
-    
+    // ADPF 回调
+    private var adpfSession: PerformanceHintManager.Session? = null
+    private val targetDurationNs = 8_330_000L   // 目标 120Hz 帧时间 (8.33ms)
+
     // 帧信息更新回调：当 FPS 或 FrameTime 更新时调用
     var onFrameInfoUpdate: ((Int, Double) -> Unit)? = null
 
@@ -58,6 +67,37 @@ class StressView @JvmOverloads constructor(
     init {
         // 开启点击事件，点击切换背景色测试
         isClickable = true
+    }
+
+    /**
+     * 外部开关：开启或关闭 CPU ADPF
+     */
+    @SuppressLint("WrongConstant")
+    fun setAdpfEnabled(enabled: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+
+        if (enabled) {
+            // 1. 如果已存在，先不处理(或重建)
+            if (adpfSession != null) return
+
+            val manager = context.getSystemService(Context.PERFORMANCE_HINT_SERVICE) as? PerformanceHintManager
+            // 2. 关键：传入当前线程 ID (这里是主线程)
+            val tids = intArrayOf(android.os.Process.myTid())
+
+            // 3. 创建 Session
+            adpfSession = manager?.createHintSession(tids, targetDurationNs)
+
+            if (adpfSession != null) {
+                LogUtil.i(TAG, "createHintSession success")
+            } else {
+                LogUtil.e(TAG, "createHintSession failed")
+            }
+        } else {
+            // 4. 关闭 Session
+            adpfSession?.close()
+            adpfSession = null
+            LogUtil.i(TAG, "closeHintSession success")
+        }
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -93,7 +133,7 @@ class StressView @JvmOverloads constructor(
         updateFps()
         val infoText = "Load: ${artificialLoadMs}ms"
 
-        var textY = 100f
+        var textY = resources.getDimension(R.dimen.stress_view_label_margin_top)
         infoText.lines().forEach {
             canvas.drawText(it, 50f, textY, textPaint)
             textY += 70f
@@ -105,7 +145,12 @@ class StressView @JvmOverloads constructor(
         lastFrameDurationMs = durationNs / 1_000_000
 
         // 3. ADPF 埋点：将实际耗时回调给 Activity/Manager
-        onFrameComplete?.invoke(durationNs)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            adpfSession?.reportActualWorkDuration(durationNs)
+            if (adpfSession != null) {
+                LogUtil.d(TAG, "reportActualWorkDuration: ${durationNs / 1_000_000f}ms")
+            }
+        }
 
         // 4. 请求下一帧 (实现无限循环动画)
         invalidate()

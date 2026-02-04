@@ -1,10 +1,14 @@
 package com.mitakeran.highperformancedemo.widget
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
+import android.os.Build
+import android.os.PerformanceHintManager
 import android.os.SystemClock
 import android.util.AttributeSet
+import com.mitakeran.highperformancedemo.utils.LogUtil
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -15,6 +19,9 @@ class GpuStressView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
 ) : GLSurfaceView(context, attrs) {
+    companion object {
+        private const val TAG = "GpuStressView"
+    }
 
     private val renderer = GpuLoadRenderer()
 
@@ -27,9 +34,6 @@ class GpuStressView @JvmOverloads constructor(
             renderer.currentLoad = value
         }
 
-    // ADPF 回调 (单位纳秒)
-    var onFrameComplete: ((Long) -> Unit)? = null
-    
     // GPU FPS 更新回调：当 FPS 更新时调用
     var onGpuFpsUpdate: ((Int) -> Unit)? = null
 
@@ -39,6 +43,10 @@ class GpuStressView @JvmOverloads constructor(
         setRenderer(renderer)
         // 设置为持续渲染模式 (相当于无限循环)
         renderMode = RENDERMODE_CONTINUOUSLY
+    }
+
+    fun setAdpfEnabled(enabled: Boolean) {
+        renderer.setAdpfEnabled(context, enabled)
     }
 
     // 内部 Renderer 类
@@ -63,6 +71,7 @@ class GpuStressView @JvmOverloads constructor(
         private var frameCount = 0L
         private var lastFpsTime = 0L
         @Volatile private var gpuFps: Double = 0.0
+        private var lastFrameEndTimeNs = 0L
 
         // --- GLSL 着色器代码 ---
 
@@ -106,7 +115,14 @@ class GpuStressView @JvmOverloads constructor(
             }
         """.trimIndent()
 
+        // ADPF Session
+        private var adpfSession: PerformanceHintManager.Session? = null
+        private var glThreadId: Int = -1
+        private val targetDurationNs = 8_330_000L // 目标 120Hz 帧时间 (8.33ms)
+
         override fun onSurfaceCreated(unused: GL10, config: EGLConfig) {
+            glThreadId = android.os.Process.myTid()
+
             // 初始化 Buffer
             vertexBuffer = ByteBuffer.allocateDirect(squareCoords.size * 4).run {
                 order(ByteOrder.nativeOrder())
@@ -131,6 +147,40 @@ class GpuStressView @JvmOverloads constructor(
                 GLES20.glAttachShader(it, vertexShader)
                 GLES20.glAttachShader(it, fragmentShader)
                 GLES20.glLinkProgram(it)
+            }
+        }
+
+        // 开关逻辑
+        @SuppressLint("WrongConstant")
+        fun setAdpfEnabled(context: Context, enabled: Boolean) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+
+            // 必须确保 Surface 已经创建，拿到了 Thread ID
+            if (glThreadId == -1) return
+
+            // 注意：这个方法可能在主线程被调用，所以涉及到线程安全。
+            // 简单的 Demo 直接调用没问题，严谨的话可以用 queueEvent {}
+            queueEvent {
+                if (enabled) {
+                    if (adpfSession == null) {
+                        val manager = context.getSystemService(Context.PERFORMANCE_HINT_SERVICE) as? PerformanceHintManager
+                        // 2. 传入 GL 线程 ID
+                        adpfSession = manager?.createHintSession(
+                            intArrayOf(glThreadId),
+                            targetDurationNs
+                        )
+
+                        if (adpfSession != null) {
+                            LogUtil.i(TAG, "createHintSession success")
+                        } else {
+                            LogUtil.e(TAG, "createHintSession failed")
+                        }
+                    }
+                } else {
+                    adpfSession?.close()
+                    adpfSession = null
+                    LogUtil.i(TAG, "closeHintSession success")
+                }
             }
         }
 
@@ -171,6 +221,8 @@ class GpuStressView @JvmOverloads constructor(
             // 5. 统计耗时
             val endTimeNs = System.nanoTime()
             val durationNs = endTimeNs - startTimeNs
+            val frameIntervalNs = if (lastFrameEndTimeNs == 0L) 0L else endTimeNs - lastFrameEndTimeNs
+            lastFrameEndTimeNs = endTimeNs
 
             // 6. 计算 FPS
             frameCount++
@@ -185,7 +237,13 @@ class GpuStressView @JvmOverloads constructor(
             }
 
             // 回调给主线程或 ADPF
-            onFrameComplete?.invoke(durationNs)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val workDurationNs = if (frameIntervalNs > 0L) frameIntervalNs else durationNs
+                adpfSession?.reportActualWorkDuration(workDurationNs)
+                if (adpfSession != null) {
+                    LogUtil.d(TAG, "reportActualWorkDuration: ${workDurationNs / 1_000_000f}ms")
+                }
+            }
         }
 
         private fun loadShader(type: Int, shaderCode: String): Int {

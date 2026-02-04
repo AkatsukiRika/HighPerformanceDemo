@@ -22,7 +22,8 @@ data class MainState(
     val averageCpuFrequencyMhz: Int? = null,
     val maxCpuFrequencyMhz: Int? = null,
     val cpuLoadIntensity: Float = 0f,
-    val gpuLoadLevel: Float = 0f
+    val gpuLoadLevel: Float = 0f,
+    val isAdpfOn: Boolean = false
 )
 
 /**
@@ -34,6 +35,7 @@ sealed interface MainIntent {
     data class UpdateGLFrameInfo(val glFps: Int) : MainIntent
     data class UpdateCpuLoad(val intensity: Float) : MainIntent
     data class UpdateGpuLoad(val level: Float) : MainIntent
+    data class UpdateAdpfOn(val isOn: Boolean) : MainIntent
 }
 
 /**
@@ -42,6 +44,7 @@ sealed interface MainIntent {
 sealed interface MainEvent {
     data class UpdateArtificialLoadMs(val loadMs: Long) : MainEvent
     data class UpdateGpuLoadLevel(val level: Float) : MainEvent
+    data class UpdateAdpfOn(val isOn: Boolean) : MainEvent
 }
 
 class MainViewModel : ViewModel() {
@@ -64,6 +67,7 @@ class MainViewModel : ViewModel() {
             is MainIntent.UpdateGLFrameInfo -> updateGLFrameInfo(intent.glFps)
             is MainIntent.UpdateCpuLoad -> updateCpuLoad(intent.intensity)
             is MainIntent.UpdateGpuLoad -> updateGpuLoad(intent.level)
+            is MainIntent.UpdateAdpfOn -> updateAdpfOn(intent.isOn)
         }
     }
 
@@ -95,6 +99,13 @@ class MainViewModel : ViewModel() {
         // 计算 gpuLoadLevel：level 为 1.0 时，对应 gpuLoadLevel 为 2000
         val gpuLoadLevel = (level * 2000).roundToInt()
         _events.tryEmit(MainEvent.UpdateGpuLoadLevel(gpuLoadLevel.toFloat()))
+    }
+
+    private fun updateAdpfOn(isOn: Boolean) {
+        _state.update { currentState ->
+            currentState.copy(isAdpfOn = isOn)
+        }
+        _events.tryEmit(MainEvent.UpdateAdpfOn(isOn))
     }
 
     private fun refreshMetrics() {
