@@ -17,3 +17,5 @@ val ColorDashboard2 = Color(0xFFFFFBB1)
 val ColorDashboard3 = Color(0xFFD8E983)
 
 val ColorDashboard4 = Color(0xFFAEB877)
+
+val ColorBottomBarBg = Color(0xFFABDADC)
