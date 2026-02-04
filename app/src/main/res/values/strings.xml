@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">HighPerformanceDemo</string>
+    <string name="dashboard_fps">FPS</string>
+    <string name="dashboard_time_per_frame">每帧耗时 (ms)</string>
+    <string name="dashboard_cpu_frequency">CPU频率 (MHz)</string>
+    <string name="dashboard_gpu_frequency">GPU频率 (MHz)</string>
 </resources>
