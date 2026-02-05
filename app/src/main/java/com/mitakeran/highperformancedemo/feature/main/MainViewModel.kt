@@ -72,12 +72,16 @@ class MainViewModel : ViewModel() {
     }
 
     private fun updateFrameInfo(fps: Int, frameTimeMs: Double) {
+        LogUtil.i(TAG, "fps=$fps, frameTimeMs=$frameTimeMs")
+
         _state.update { currentState ->
             currentState.copy(uiFps = fps, frameTimeMs = frameTimeMs)
         }
     }
 
     private fun updateGLFrameInfo(glFps: Int) {
+        LogUtil.i(TAG, "glFps=$glFps")
+
         _state.update { currentState ->
             currentState.copy(glFps = glFps)
         }
@@ -110,12 +114,14 @@ class MainViewModel : ViewModel() {
 
     private fun refreshMetrics() {
         val cpuFrequencies = CpuUtil.getCpuFrequencies()
-        LogUtil.d(TAG, "cpuFrequencies: $cpuFrequencies")
+        val averageCpuFrequency = cpuFrequencies.average().roundToInt()
+        val maxCpuFrequency = cpuFrequencies.maxOrNull()
+        LogUtil.i(TAG, "averageCpuFrequency=$averageCpuFrequency, maxCpuFrequency=$maxCpuFrequency")
 
         _state.update { currentState ->
             currentState.copy(
-                averageCpuFrequencyMhz = cpuFrequencies.average().roundToInt(),
-                maxCpuFrequencyMhz = cpuFrequencies.maxOrNull()
+                averageCpuFrequencyMhz = averageCpuFrequency,
+                maxCpuFrequencyMhz = maxCpuFrequency
             )
         }
     }
